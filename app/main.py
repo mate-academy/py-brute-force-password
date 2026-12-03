@@ -1,5 +1,7 @@
 import time
 from hashlib import sha256
+from concurrent.futures import ProcessPoolExecutor
+import os
 
 
 PASSWORDS_TO_BRUTE_FORCE = [
@@ -19,10 +21,17 @@ PASSWORDS_TO_BRUTE_FORCE = [
 def sha256_hash_str(to_hash: str) -> str:
     return sha256(to_hash.encode("utf-8")).hexdigest()
 
+def brute_force_single_password(password_hash):
+    for curr_number in range(100000000):
+        curr_password = str(curr_number).zfill(8)
+
+        if sha256_hash_str(curr_password) == password_hash:
+            print(curr_password)
+            return
 
 def brute_force_password() -> None:
-    pass
-
+    with ProcessPoolExecutor(max_workers=os.cpu_count()) as exe:
+        exe.map(brute_force_single_password, PASSWORDS_TO_BRUTE_FORCE)
 
 if __name__ == "__main__":
     start_time = time.perf_counter()
