@@ -1,5 +1,7 @@
 import time
+from concurrent.futures import ProcessPoolExecutor
 from hashlib import sha256
+from itertools import product, islice
 
 
 PASSWORDS_TO_BRUTE_FORCE = [
@@ -14,19 +16,63 @@ PASSWORDS_TO_BRUTE_FORCE = [
     "7e8f0ada0a03cbee48a0883d549967647b3fca6efeb0a149242f19e4b68d53d6",
     "e5f3ff26aa8075ce7513552a9af1882b4fbc2a47a3525000f6eb887ab9622207",
 ]
+hashes = set(PASSWORDS_TO_BRUTE_FORCE)
 
 
 def sha256_hash_str(to_hash: str) -> str:
     return sha256(to_hash.encode("utf-8")).hexdigest()
 
 
-def brute_force_password() -> None:
-    pass
+def process_chunk(
+    chunk: list[tuple[str, ...]],
+    test_hashes: set[str],
+) -> list[str]:
+    answer = []
+
+    for combination in chunk:
+        password = "".join(combination)
+        result = sha256_hash_str(password)
+
+        if result in test_hashes:
+            answer.append(password)
+
+    return answer
+
+
+
+def brute_force_password() -> list[str]:
+    element = "0123456789"
+    answer = []
+    combinations = product(element, repeat=8)
+    chunk_size = 10000
+    workers = 7
+    with ProcessPoolExecutor(max_workers=workers) as executor:
+        while True:
+            futures = []
+            for _ in range(workers):
+                chunk = list(islice(combinations, chunk_size))
+
+                if not chunk:
+                    break
+
+                future = executor.submit(process_chunk, chunk, hashes)
+                futures.append(future)
+            if not futures:
+                break
+            for future in futures:
+                result = future.result()
+                answer.extend(result)
+
+    return answer
 
 
 if __name__ == "__main__":
     start_time = time.perf_counter()
-    brute_force_password()
-    end_time = time.perf_counter()
 
-    print("Elapsed:", end_time - start_time)
+    results = brute_force_password()
+
+    print(results)
+    print("Found:", len(results))
+    print("Elapsed:", time.perf_counter() - start_time)
+
+    assert len(results) == 10
