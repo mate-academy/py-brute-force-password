@@ -3,6 +3,7 @@ from concurrent.futures import ProcessPoolExecutor
 from hashlib import sha256
 from itertools import product, islice
 
+
 PASSWORDS_TO_BRUTE_FORCE = [
     "b4061a4bcfe1a2cbf78286f3fab2fb578266d1bd16c414c650c5ac04dfc696e1",
     "cf0b0cfc90d8b4be14e00114827494ed5522e9aa1c7e6960515b58626cad0b44",
@@ -19,44 +20,59 @@ hashes = set(PASSWORDS_TO_BRUTE_FORCE)
 
 
 def sha256_hash_str(to_hash: str) -> str:
-    print("Hello")
     return sha256(to_hash.encode("utf-8")).hexdigest()
+
+
+def process_chunk(
+    chunk: list[tuple[str, ...]],
+    test_hashes: set[str],
+) -> list[str]:
+    answer = []
+
+    for combination in chunk:
+        password = "".join(combination)
+        result = sha256_hash_str(password)
+
+        if result in test_hashes:
+            answer.append(password)
+
+    return answer
+
 
 
 def brute_force_password() -> list[str]:
     element = "0123456789"
     answer = []
     combinations = product(element, repeat=8)
-    batch_size = 1000
-
-    with ProcessPoolExecutor() as executor:
+    chunk_size = 10000
+    workers = 7
+    with ProcessPoolExecutor(max_workers=workers) as executor:
         while True:
-            batch = list(islice(combinations, batch_size))
-
-            if not batch:
-                break
-
             futures = []
+            for _ in range(workers):
+                chunk = list(islice(combinations, chunk_size))
 
-            for combination in batch:
-                password = "".join(combination)
-                elem = executor.submit(
-                    sha256_hash_str, password
-                )
-                futures.append((elem, password))
+                if not chunk:
+                    break
 
-            for future, password in futures:
+                future = executor.submit(process_chunk, chunk, hashes)
+                futures.append(future)
+            if not futures:
+                break
+            for future in futures:
                 result = future.result()
-
-                if result in hashes:
-                    answer.append(password)
+                answer.extend(result)
 
     return answer
 
 
 if __name__ == "__main__":
     start_time = time.perf_counter()
-    brute_force_password()
-    end_time = time.perf_counter()
 
-    print("Elapsed:", end_time - start_time)
+    results = brute_force_password()
+
+    print(results)
+    print("Found:", len(results))
+    print("Elapsed:", time.perf_counter() - start_time)
+
+    assert len(results) == 10
