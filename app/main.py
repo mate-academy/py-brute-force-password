@@ -43,7 +43,9 @@ def process_range(start: int, end: int) -> None:
 def brute_force_password() -> None:
     futures = []
 
-    with ProcessPoolExecutor(multiprocessing.cpu_count() - 1) as executor:
+    cpu_count = multiprocessing.cpu_count()
+
+    with ProcessPoolExecutor(1 if cpu_count == 1 else cpu_count - 1) as executor:
         for start, end in ranges:
             futures.append(executor.submit(process_range, start, end))
 
