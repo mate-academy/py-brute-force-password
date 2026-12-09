@@ -1,5 +1,7 @@
 import time
+from concurrent.futures import ProcessPoolExecutor, wait
 from hashlib import sha256
+import multiprocessing
 
 
 PASSWORDS_TO_BRUTE_FORCE = [
@@ -15,13 +17,37 @@ PASSWORDS_TO_BRUTE_FORCE = [
     "e5f3ff26aa8075ce7513552a9af1882b4fbc2a47a3525000f6eb887ab9622207",
 ]
 
+ranges = [
+    (0, 20_000_000),
+    (20_000_000, 40_000_000),
+    (40_000_000, 60_000_000),
+    (60_000_000, 80_000_000),
+    (80_000_000, 100_000_000)
+]
+
 
 def sha256_hash_str(to_hash: str) -> str:
     return sha256(to_hash.encode("utf-8")).hexdigest()
 
 
+def compare_and_get_password(password: str) -> None:
+    if sha256_hash_str(password) in PASSWORDS_TO_BRUTE_FORCE:
+        print(password)
+
+
+def process_range(start: int, end: int) -> None:
+    for number in range(start, end):
+        compare_and_get_password(f"{number:08d}")
+
+
 def brute_force_password() -> None:
-    pass
+    futures = []
+
+    with ProcessPoolExecutor(multiprocessing.cpu_count() - 1) as executor:
+        for start, end in ranges:
+            futures.append(executor.submit(process_range, start, end))
+
+    wait(futures)
 
 
 if __name__ == "__main__":
