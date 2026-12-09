@@ -1,5 +1,7 @@
-import time
+from concurrent.futures import ProcessPoolExecutor
+from functools import partial
 from hashlib import sha256
+import time
 
 
 PASSWORDS_TO_BRUTE_FORCE = [
@@ -20,8 +22,24 @@ def sha256_hash_str(to_hash: str) -> str:
     return sha256(to_hash.encode("utf-8")).hexdigest()
 
 
+def _scan_block(targets: frozenset[str], start: int) -> list[str]:
+    end = min(start + 1_000_000, 100_000_000)
+    return [
+        f"{number:08d}"
+        for number in range(start, end)
+        if sha256_hash_str(f"{number:08d}") in targets
+    ]
+
+
 def brute_force_password() -> None:
-    pass
+    targets = frozenset(PASSWORDS_TO_BRUTE_FORCE)
+    starts = range(0, 100_000_000, 1_000_000)
+    worker = partial(_scan_block, targets)
+
+    with ProcessPoolExecutor() as executor:
+        for matches in executor.map(worker, starts):
+            for password in matches:
+                print(password)
 
 
 if __name__ == "__main__":
