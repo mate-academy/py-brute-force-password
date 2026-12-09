@@ -21,7 +21,24 @@ def sha256_hash_str(to_hash: str) -> str:
 
 
 def brute_force_password() -> None:
-    pass
+    remaining_hashes = set(PASSWORDS_TO_BRUTE_FORCE)
+    found_passwords = []
+
+    for number in range(100_000_000):
+        password = f"{number:08d}"
+        hashed_password = sha256_hash_str(password)
+        if hashed_password in remaining_hashes:
+            remaining_hashes.remove(hashed_password)
+            found_passwords.append(password)
+            print(f"Found password: {password}")
+
+        if not remaining_hashes:
+            break
+
+    if len(found_passwords) != 10:
+        print("Not all passwords were found")
+
+    print(f"Found passwords: {len(found_passwords)}")
 
 
 if __name__ == "__main__":
