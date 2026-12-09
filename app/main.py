@@ -1,5 +1,8 @@
 import time
 from hashlib import sha256
+import multiprocessing as mp
+from multiprocessing.sharedctypes import Synchronized
+from multiprocessing.synchronize import Lock, Event
 
 
 PASSWORDS_TO_BRUTE_FORCE = [
@@ -20,13 +23,50 @@ def sha256_hash_str(to_hash: str) -> str:
     return sha256(to_hash.encode("utf-8")).hexdigest()
 
 
-def brute_force_password() -> None:
-    pass
+def brute_force_password(
+        start_number: int,
+        end_number: int,
+        counter: Synchronized,
+        lock: Lock,
+        stop_event: Event
+) -> None:
+    for number in range(start_number, end_number):
+        if number % 1000 == 0:
+            if stop_event.is_set():
+                break
+        number = str(number).zfill(8)
+        if sha256_hash_str(str(number)) in PASSWORDS_TO_BRUTE_FORCE:
+            print(number)
+            with lock:
+                counter.value += 1
+                if counter.value == 10:
+                    stop_event.set()
 
 
 if __name__ == "__main__":
     start_time = time.perf_counter()
-    brute_force_password()
+    stop_event = mp.Event()
+    counter = mp.Value("i", 0)
+    lock = mp.Lock()
+    start = 0
+    end = 100_000_000
+    num_processes = mp.cpu_count()
+    chunk_size = (end - start + num_processes - 1) // num_processes
+    processes = []
+    for i in range(num_processes):
+        chunk_start = start + i * chunk_size
+        chunk_end = min(chunk_start + chunk_size, end)
+        if chunk_start >= end:
+            break
+        process = mp.Process(
+            target=brute_force_password,
+            args=(chunk_start, chunk_end, counter, lock, stop_event)
+        )
+        processes.append(process)
+        process.start()
+
+    for process in processes:
+        process.join()
     end_time = time.perf_counter()
 
     print("Elapsed:", end_time - start_time)
