@@ -1,4 +1,7 @@
 import time
+import multiprocessing
+
+from concurrent.futures import ProcessPoolExecutor
 from hashlib import sha256
 
 
@@ -15,13 +18,37 @@ PASSWORDS_TO_BRUTE_FORCE = [
     "e5f3ff26aa8075ce7513552a9af1882b4fbc2a47a3525000f6eb887ab9622207",
 ]
 
+MAX_VALUE = 99_999_999
+
+PASSWORDS_SET = set(PASSWORDS_TO_BRUTE_FORCE)
+CHUNK_SIZE = 1_000_000
+
 
 def sha256_hash_str(to_hash: str) -> str:
     return sha256(to_hash.encode("utf-8")).hexdigest()
 
 
+def check_range(start: int, end: int) -> list[str]:
+    found = []
+
+    for number in range(start, end):
+        candidate = str(number).zfill(8)
+        if sha256_hash_str(candidate) in PASSWORDS_SET:
+            found.append(candidate)
+
+    return found
+
+
 def brute_force_password() -> None:
-    pass
+    with ProcessPoolExecutor(multiprocessing.cpu_count() - 1) as executor:
+        futures = [
+            executor.submit(check_range, start, start + CHUNK_SIZE)
+            for start in range(0, MAX_VALUE + 1, CHUNK_SIZE)
+        ]
+
+        for future in futures:
+            for password in future.result():
+                print(password)
 
 
 if __name__ == "__main__":
