@@ -29,11 +29,10 @@ def _scan_range(
 ) -> list[tuple[str, str]]:
     start, end, target_hashes = args
     found: list[tuple[str, str]] = []
-    digest = sha256
 
     for number in range(start, end):
         candidate = f"{number:08d}"
-        hashed = digest(candidate.encode("ascii")).hexdigest()
+        hashed = sha256_hash_str(candidate)
         if hashed in target_hashes:
             found.append((hashed, candidate))
 
