@@ -1,3 +1,5 @@
+from concurrent.futures import ProcessPoolExecutor
+import os
 import time
 from hashlib import sha256
 
@@ -15,13 +17,54 @@ PASSWORDS_TO_BRUTE_FORCE = [
     "e5f3ff26aa8075ce7513552a9af1882b4fbc2a47a3525000f6eb887ab9622207",
 ]
 
+TOTAL_COMBINATIONS = 100_000_000
+
 
 def sha256_hash_str(to_hash: str) -> str:
     return sha256(to_hash.encode("utf-8")).hexdigest()
 
 
-def brute_force_password() -> None:
-    pass
+def _scan_range(
+    args: tuple[int, int, frozenset[str]],
+) -> list[tuple[str, str]]:
+    start, end, target_hashes = args
+    found: list[tuple[str, str]] = []
+
+    for number in range(start, end):
+        candidate = f"{number:08d}"
+        hashed = sha256_hash_str(candidate)
+        if hashed in target_hashes:
+            found.append((hashed, candidate))
+
+    return found
+
+
+def brute_force_password() -> dict[str, str]:
+    target_hashes = frozenset(PASSWORDS_TO_BRUTE_FORCE)
+    workers = os.cpu_count() or 4
+    chunk_size = (TOTAL_COMBINATIONS + workers - 1) // workers
+
+    ranges = [
+        (
+            idx * chunk_size,
+            min((idx + 1) * chunk_size, TOTAL_COMBINATIONS),
+            target_hashes,
+        )
+        for idx in range(workers)
+    ]
+
+    found_map: dict[str, str] = {}
+    with ProcessPoolExecutor(max_workers=workers) as executor:
+        for matches in executor.map(_scan_range, ranges):
+            for hashed, plain in matches:
+                found_map[hashed] = plain
+
+    for hashed in PASSWORDS_TO_BRUTE_FORCE:
+        print(f"{hashed}: {found_map.get(hashed, 'NOT FOUND')}")
+
+    print(f"Found {len(found_map)} "
+          f"/ {len(PASSWORDS_TO_BRUTE_FORCE)} passwords.")
+    return found_map
 
 
 if __name__ == "__main__":
