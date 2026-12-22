@@ -1,6 +1,6 @@
 import time
-from hashlib import sha256
-
+import hashlib
+import multiprocessing
 
 PASSWORDS_TO_BRUTE_FORCE = [
     "b4061a4bcfe1a2cbf78286f3fab2fb578266d1bd16c414c650c5ac04dfc696e1",
@@ -17,11 +17,33 @@ PASSWORDS_TO_BRUTE_FORCE = [
 
 
 def sha256_hash_str(to_hash: str) -> str:
-    return sha256(to_hash.encode("utf-8")).hexdigest()
+    return hashlib.sha256(to_hash.encode("utf-8")).hexdigest()
+
+
+def worker(bounds):
+    start, end = bounds
+    find = []
+    for num in range(start, end):
+        item = f"{num:08d}"
+        if sha256_hash_str(item) in PASSWORDS_TO_BRUTE_FORCE:
+            find.append(item)
+    return find
 
 
 def brute_force_password() -> None:
-    pass
+    total = 100_000_000
+    cores = multiprocessing.cpu_count()
+    chunk_size = (total + cores - 1) // cores
+
+    chunks = [
+        (i, min(i + chunk_size, total)) for i in range(0, total, chunk_size)
+    ]
+
+    with multiprocessing.Pool(cores) as pool:
+        results = pool.map(worker, chunks)
+
+    found = [item for result in results for item in result]
+    print(f"Найдено: {found}")
 
 
 if __name__ == "__main__":
