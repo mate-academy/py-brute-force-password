@@ -1,4 +1,4 @@
-﻿from concurrent.futures import ProcessPoolExecutor
+﻿from concurrent.futures import ProcessPoolExecutor, as_completed
 from hashlib import sha256
 
 PASSWORDS_TO_BRUTE_FORCE = [
@@ -34,8 +34,6 @@ def crack_chunk(
         digest = hash_fn(candidate.encode("ascii")).hexdigest()
         if digest in targets:
             found.append((digest, candidate))
-            if len(found) == len(targets):
-                break
 
     return found
 
@@ -44,22 +42,27 @@ def find_passwords(
     hashes: list[str],
     workers: int | None = None,
 ) -> dict[str, str]:
-    remaining = frozenset(hashes)
+    target_set = frozenset(hashes)
+    target_count = len(target_set)
     results: dict[str, str] = {}
 
     chunks = [
-        (start, min(start + CHUNK_SIZE, TOTAL_COMBINATIONS), remaining)
+        (start, min(start + CHUNK_SIZE, TOTAL_COMBINATIONS), target_set)
         for start in range(0, TOTAL_COMBINATIONS, CHUNK_SIZE)
     ]
 
-    with ProcessPoolExecutor(max_workers=workers) as executor:
-        for chunk_matches in executor.map(crack_chunk, chunks):
-            for digest, password in chunk_matches:
+    executor = ProcessPoolExecutor(max_workers=workers)
+    futures = [executor.submit(crack_chunk, chunk) for chunk in chunks]
+
+    try:
+        for future in as_completed(futures):
+            for digest, password in future.result():
                 results[digest] = password
 
-            remaining = frozenset(h for h in hashes if h not in results)
-            if not remaining:
+            if len(results) == target_count:
                 break
+    finally:
+        executor.shutdown(wait=False, cancel_futures=True)
 
     return results
 
