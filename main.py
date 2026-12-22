@@ -1,5 +1,6 @@
 ﻿from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, wait
 from hashlib import sha256
+import os
 
 PASSWORDS_TO_BRUTE_FORCE = [
     "b4061a4bcfe1a2cbf78286f3fab2fb578266d1bd16c414c650c5ac04dfc696e1",
@@ -50,10 +51,11 @@ def find_passwords(
         for start in range(0, TOTAL_COMBINATIONS, CHUNK_SIZE)
     )
 
-    max_in_flight = (workers or 4) * 2
+    max_workers = workers or os.cpu_count() or 4
+    max_in_flight = max_workers
     pending = set()
 
-    executor = ProcessPoolExecutor(max_workers=workers)
+    executor = ProcessPoolExecutor(max_workers=max_workers)
     try:
         for start, end in ranges:
             if len(pending) >= max_in_flight:
@@ -81,7 +83,7 @@ def find_passwords(
                     executor.submit(crack_chunk, (start, end, remaining))
                 )
     finally:
-        executor.shutdown(wait=False, cancel_futures=True)
+        executor.shutdown(wait=True, cancel_futures=True)
 
     return results
 
