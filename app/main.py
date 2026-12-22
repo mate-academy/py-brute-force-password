@@ -1,6 +1,7 @@
+import itertools
 import time
 from hashlib import sha256
-
+from multiprocessing.pool import Pool
 
 PASSWORDS_TO_BRUTE_FORCE = [
     "b4061a4bcfe1a2cbf78286f3fab2fb578266d1bd16c414c650c5ac04dfc696e1",
@@ -15,13 +16,32 @@ PASSWORDS_TO_BRUTE_FORCE = [
     "e5f3ff26aa8075ce7513552a9af1882b4fbc2a47a3525000f6eb887ab9622207",
 ]
 
+PASSWORDS_TO_BRUTE_FORCE_SET = set(PASSWORDS_TO_BRUTE_FORCE)
+
 
 def sha256_hash_str(to_hash: str) -> str:
     return sha256(to_hash.encode("utf-8")).hexdigest()
 
 
-def brute_force_password() -> None:
-    pass
+def work_func(first_digit: str) -> set:
+    list_combination = itertools.product("0123456789", repeat=7)
+    result_password = set()
+    for comb in list_combination:
+        comb_str = first_digit + "".join(comb)
+        if sha256_hash_str(comb_str) in PASSWORDS_TO_BRUTE_FORCE_SET:
+            result_password.add(comb_str)
+            print(comb_str)
+
+    return result_password
+
+
+def brute_force_password() -> set:
+    results = set()
+    with Pool(10) as p:
+        for p_result in p.map(work_func, [str(num) for num in range(10)]):
+            results.update(p_result)
+
+    return results
 
 
 if __name__ == "__main__":
