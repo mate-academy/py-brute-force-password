@@ -15,7 +15,7 @@ PASSWORDS_TO_BRUTE_FORCE = [
 ]
 
 TOTAL_COMBINATIONS = 100_000_000
-CHUNK_SIZE = 1_000_000
+CHUNK_SIZE = 500_000
 
 
 def sha256_hash_str(to_hash: str) -> str:
