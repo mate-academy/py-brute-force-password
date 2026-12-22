@@ -1,4 +1,4 @@
-﻿from concurrent.futures import ProcessPoolExecutor, as_completed
+﻿from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, wait
 from hashlib import sha256
 
 PASSWORDS_TO_BRUTE_FORCE = [
@@ -15,7 +15,7 @@ PASSWORDS_TO_BRUTE_FORCE = [
 ]
 
 TOTAL_COMBINATIONS = 100_000_000
-CHUNK_SIZE = 2_000_000
+CHUNK_SIZE = 1_000_000
 
 
 def sha256_hash_str(to_hash: str) -> str:
@@ -27,11 +27,10 @@ def crack_chunk(
 ) -> list[tuple[str, str]]:
     start, end, targets = args
     found: list[tuple[str, str]] = []
-    hash_fn = sha256
 
     for number in range(start, end):
         candidate = f"{number:08d}"
-        digest = hash_fn(candidate.encode("ascii")).hexdigest()
+        digest = sha256_hash_str(candidate)
         if digest in targets:
             found.append((digest, candidate))
 
@@ -42,25 +41,45 @@ def find_passwords(
     hashes: list[str],
     workers: int | None = None,
 ) -> dict[str, str]:
-    target_set = frozenset(hashes)
-    target_count = len(target_set)
+    remaining = frozenset(hashes)
+    target_count = len(remaining)
     results: dict[str, str] = {}
 
-    chunks = [
-        (start, min(start + CHUNK_SIZE, TOTAL_COMBINATIONS), target_set)
+    ranges = iter(
+        (start, min(start + CHUNK_SIZE, TOTAL_COMBINATIONS))
         for start in range(0, TOTAL_COMBINATIONS, CHUNK_SIZE)
-    ]
+    )
+
+    max_in_flight = (workers or 4) * 2
+    pending = set()
 
     executor = ProcessPoolExecutor(max_workers=workers)
-    futures = [executor.submit(crack_chunk, chunk) for chunk in chunks]
-
     try:
-        for future in as_completed(futures):
-            for digest, password in future.result():
-                results[digest] = password
-
-            if len(results) == target_count:
+        for start, end in ranges:
+            if len(pending) >= max_in_flight:
                 break
+            pending.add(executor.submit(crack_chunk, (start, end, remaining)))
+
+        while pending:
+            done, pending = wait(pending, return_when=FIRST_COMPLETED)
+            for future in done:
+                for digest, password in future.result():
+                    results[digest] = password
+
+            remaining = frozenset(
+                digest for digest in remaining if digest not in results
+            )
+            if not remaining or len(results) == target_count:
+                break
+
+            while len(pending) < max_in_flight:
+                next_range = next(ranges, None)
+                if next_range is None:
+                    break
+                start, end = next_range
+                pending.add(
+                    executor.submit(crack_chunk, (start, end, remaining))
+                )
     finally:
         executor.shutdown(wait=False, cancel_futures=True)
 
