@@ -1,5 +1,6 @@
 import time
 from hashlib import sha256
+from multiprocessing import Pool, cpu_count
 
 
 PASSWORDS_TO_BRUTE_FORCE = [
@@ -15,13 +16,50 @@ PASSWORDS_TO_BRUTE_FORCE = [
     "e5f3ff26aa8075ce7513552a9af1882b4fbc2a47a3525000f6eb887ab9622207",
 ]
 
+# Convert to a set for O(1) membership checks instead of scanning a list.
+TARGET_HASHES = set(PASSWORDS_TO_BRUTE_FORCE)
+
+# The password space: every 8-digit numeric string, i.e. 0 to 99_999_999.
+TOTAL_CANDIDATES = 100_000_000
+
 
 def sha256_hash_str(to_hash: str) -> str:
     return sha256(to_hash.encode("utf-8")).hexdigest()
 
 
+def search_chunk(bounds: tuple[int, int]) -> list[str]:
+    # Each worker process scans its own half-open [start, end) range and
+    # returns every candidate whose hash is one of the target hashes.
+    start, end = bounds
+    found = []
+    for number in range(start, end):
+        candidate = f"{number:08d}"
+        if sha256_hash_str(candidate) in TARGET_HASHES:
+            found.append(candidate)
+    return found
+
+
 def brute_force_password() -> None:
-    pass
+    # Split the whole password space into one chunk per CPU core and run the
+    # chunks in parallel. This is a CPU-bound task (hashing), so multiprocessing
+    # side-steps the GIL and uses every core.
+    workers = cpu_count()
+    chunk_size = TOTAL_CANDIDATES // workers
+    chunks = [
+        (i * chunk_size,
+         TOTAL_CANDIDATES if i == workers - 1 else (i + 1) * chunk_size)
+        for i in range(workers)
+    ]
+
+    found = []
+    with Pool(processes=workers) as pool:
+        for partial in pool.imap_unordered(search_chunk, chunks):
+            found.extend(partial)
+
+    for password in sorted(found):
+        print(password)
+
+    print(f"Found {len(found)} passwords")
 
 
 if __name__ == "__main__":
