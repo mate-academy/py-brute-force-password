@@ -1,5 +1,6 @@
 import time
 from hashlib import sha256
+from multiprocessing import Pool, cpu_count
 
 
 PASSWORDS_TO_BRUTE_FORCE = [
@@ -15,13 +16,50 @@ PASSWORDS_TO_BRUTE_FORCE = [
     "e5f3ff26aa8075ce7513552a9af1882b4fbc2a47a3525000f6eb887ab9622207",
 ]
 
+# Kod ma zawsze 8 cyfr, więc kandydatów jest 10 ** 8 = 100 milionów
+PASSWORD_LENGTH = 8
+TOTAL_VARIANTS = 10 ** PASSWORD_LENGTH
+
+# Zbiór daje sprawdzenie "czy trafiony" w czasie stałym, a nie liniowym
+TARGET_HASHES = set(PASSWORDS_TO_BRUTE_FORCE)
+
 
 def sha256_hash_str(to_hash: str) -> str:
     return sha256(to_hash.encode("utf-8")).hexdigest()
 
 
+def check_range(bounds: tuple[int, int]) -> dict[str, str]:
+    start, end = bounds
+    found: dict[str, str] = {}
+    for number in range(start, end):
+        password = f"{number:0{PASSWORD_LENGTH}d}"
+        hashed = sha256_hash_str(password)
+        if hashed in TARGET_HASHES:
+            found[hashed] = password
+    return found
+
+
+def split_into_ranges(parts: int) -> list[tuple[int, int]]:
+    chunk = TOTAL_VARIANTS // parts
+    ranges = []
+    for index in range(parts):
+        start = index * chunk
+        end = TOTAL_VARIANTS if index == parts - 1 else start + chunk
+        ranges.append((start, end))
+    return ranges
+
+
 def brute_force_password() -> None:
-    pass
+    workers = cpu_count()
+    passwords_by_hash: dict[str, str] = {}
+    with Pool(workers) as pool:
+        for found in pool.imap_unordered(
+            check_range, split_into_ranges(workers)
+        ):
+            passwords_by_hash.update(found)
+
+    for target_hash in PASSWORDS_TO_BRUTE_FORCE:
+        print(passwords_by_hash[target_hash])
 
 
 if __name__ == "__main__":
